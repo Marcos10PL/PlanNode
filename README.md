@@ -195,7 +195,7 @@ The schema is defined declaratively in `supabase/schemas/*.sql` (the source of t
 
 **`email_templates`** (`schemas/email_templates.sql`) — HTML templates (subject + body + `{{variable}}` placeholders) used for every transactional email, editable by admins.
 
-**`app_config`** (`schemas/app_config.sql`) — key/value store (`jsonb`) for runtime-configurable values such as the row limits (see [Row limits](#row-limits)); readable by all authenticated users, writable only via `service_role`.
+**`app_config`** (`schemas/app_config.sql`) — key/value store (`jsonb`) for runtime-configurable values such as the row limits (see [Row limits](#row-limits)); readable by all authenticated users, editable by admins.
 
 ### Soft delete (trash)
 
