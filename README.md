@@ -56,7 +56,7 @@ Collaborative project & task management application built with Next.js and Supab
 - **Projects** — Create, edit, favorite, mark completed, and make private (owner/admin only); active, completed, and favorites views, each with its own sort order
 - **Task Lists** — Multiple lists per project, drag-to-reorder, rename, delete
 - **Tasks** — Title, rich-text description, status (`todo`, `in_progress`, `in_review`, `in_tests`, `done`, `cancelled`, `on_hold`), priority (`low`/`medium`/`high`/`urgent`), due date, single assignee, and **subtasks** (one level deep, rendered as full task rows)
-- **Two views per list** — Kanban board (cards in status columns) and list view (grouped by status, with filters and sort); both support drag-and-drop reordering within a status group (changing status is done from the task, see [Known Limitations](#known-limitations))
+- **Two views per list** — Kanban board (cards in status columns) and list view (grouped by status, with filters and sort); both support drag-and-drop to reorder tasks and to move them between statuses
 - **Comments & Activity Log** — Threaded comments (rich text, editable/deletable by their author or a manager) merged into one chronological timeline with an automatic activity log (status/priority/assignee/due-date changes), updated in real time
 - **Dashboard** — Cross-project "My Tasks" overview, grouped by urgency (overdue, today, this week, later)
 - **Trash / Soft Delete** — Projects, lists, and tasks are soft-deleted first (recoverable), with a dedicated trash view per project and workspace-wide; permanent deletion is restricted to workspace managers (or, for tasks, the task's own creator)
@@ -396,7 +396,7 @@ Two role layers, both enforced in the database via RLS (see [Database](#database
 ### Projects, Tasks & Kanban
 
 - A project has one or more task lists; each list holds tasks, which can each have one level of subtasks (rendered as full task rows, not a separate lightweight type).
-- Each list view offers a **Kanban board** (cards in status columns) and a **list view** (grouped by status, filterable, sortable) — both backed by the same `reorderTasksAction`/`reorderTaskListsAction` server actions, using `dnd-kit` for reordering within a status group (dragging across statuses is blocked, see [Known Limitations](#known-limitations)).
+- Each list view offers a **Kanban board** (cards in status columns) and a **list view** (grouped by status, filterable, sortable) — both backed by the same `reorderTasksAction`/`reorderTaskListsAction` server actions, using `dnd-kit` to reorder tasks and move them between statuses. `onDragOver` calls `preventDefault()`, which turns off dnd-kit's optimistic DOM sorting, so React alone moves the elements; letting both do it crashed the app on cross-status drag.
 - Task descriptions and comments are authored as rich text via Tiptap and sanitized (`isomorphic-dompurify`, so sanitization also runs correctly during server-side rendering, not just in the browser) before being rendered with `dangerouslySetInnerHTML`.
 - Every status/priority/assignee/due-date change writes a row to `task_events` (via a database trigger); the UI merges that log with `task_comments` into one chronological timeline per task.
 
@@ -429,7 +429,6 @@ All UI strings live in `messages/en.json` and `messages/pl.json`. The active loc
 ## Known Limitations
 
 - **No automated tests.** No Jest/Vitest/Playwright configured — correctness is verified manually plus RLS as a second, database-level line of defense. A conscious scope trade-off, not an oversight.
-- **Dragging a task across status columns doesn't move it**, in both the Kanban board and the list view. This is a deliberate `event.preventDefault()` block, not a missing feature — `@dnd-kit/react` 0.5.0 combined with React 19 crashes on cross-group drag (a confirmed upstream bug, still open, no stable fix released). Changing a task's status works fine via the task modal/status dropdown; only the drag gesture itself is restricted.
 - **No due-date reminders.** Tasks have due dates and overdue/upcoming ones surface on the "My Tasks" dashboard, but nothing proactively notifies you before a deadline passes — that would need a scheduled job (e.g. `pg_cron` or an external scheduler) and hasn't been built.
 - **Realtime is refresh-based, not patch-based.** Any change to a watched table triggers a full server refetch of the current page's data rather than merging just the changed row into client state. Simple and correctness-by-construction, but not the most bandwidth-efficient approach at a larger scale than this app targets.
 - **Row limits are soft.** The trigger counts rows before inserting, so several simultaneous inserts into the same workspace or project can overshoot a limit by a few rows. A hard cap would need row locking on every insert, which isn't worth it for limits meant to stop runaway growth, not to enforce exact quotas.

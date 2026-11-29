@@ -20,6 +20,8 @@ export function SortableTaskCard({
   onSubtaskDragEnd,
   onAddSubtask,
   hiddenStatuses,
+  defaultSubtasksExpanded,
+  onSubtasksExpandedChange,
 }: Props) {
   const { ref, handleRef, isDragging } = useSortable({
     id: task.id,
@@ -40,6 +42,8 @@ export function SortableTaskCard({
         onSubtaskDragEnd={onSubtaskDragEnd}
         onAddSubtask={onAddSubtask}
         hiddenStatuses={hiddenStatuses}
+        defaultSubtasksExpanded={defaultSubtasksExpanded}
+        onSubtasksExpandedChange={onSubtasksExpandedChange}
         dragHandle={
           dragEnabled ? (
             <DragHandle ref={handleRef} className="h-6 w-6" />

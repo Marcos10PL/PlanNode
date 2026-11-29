@@ -23,6 +23,8 @@ export type TaskItemProps = {
   onSubtaskDragEnd?: (event: DragEndEvent) => void;
   onAddSubtask?: () => void;
   hiddenStatuses?: Set<TaskStatus>;
+  defaultSubtasksExpanded?: boolean;
+  onSubtasksExpandedChange?: (expanded: boolean) => void;
 };
 
 export type TaskCoreProps = Pick<

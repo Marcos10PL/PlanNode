@@ -11,7 +11,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
-type Props = Pick<TaskItemProps, "task" | "members" | "onUpdateTask"> & {
+type Props = Pick<
+  TaskItemProps,
+  | "task"
+  | "members"
+  | "onUpdateTask"
+  | "defaultSubtasksExpanded"
+  | "onSubtasksExpandedChange"
+> & {
   subtasks: TaskItemProps["task"][];
 };
 
@@ -20,13 +27,22 @@ export function useTaskItemActions({
   members,
   subtasks,
   onUpdateTask,
+  defaultSubtasksExpanded = false,
+  onSubtasksExpandedChange,
 }: Props) {
   const t = useTranslations();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [isPending, startDeleteTransition] = useTransition();
-  const [subtasksExpanded, setSubtasksExpanded] = useState(false);
+  const [subtasksExpanded, setSubtasksExpanded] = useState(
+    defaultSubtasksExpanded,
+  );
+
+  const toggleSubtasks = () => {
+    setSubtasksExpanded(!subtasksExpanded);
+    onSubtasksExpandedChange?.(!subtasksExpanded);
+  };
 
   const [modalOpen, setModalOpenState] = useState(
     () => searchParams.get("taskId") === task.id,
@@ -152,7 +168,7 @@ export function useTaskItemActions({
     setModalOpen,
     setModalTab,
     setDeleteOpen,
-    setSubtasksExpanded,
+    toggleSubtasks,
     stopPropagation,
 
     openDetails,

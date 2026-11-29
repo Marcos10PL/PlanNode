@@ -32,6 +32,8 @@ export function TaskRow({
   onSubtaskDragEnd,
   onAddSubtask,
   hiddenStatuses,
+  defaultSubtasksExpanded,
+  onSubtasksExpandedChange,
 }: Props) {
   const {
     t,
@@ -43,7 +45,7 @@ export function TaskRow({
     setDeleteOpen,
     isPending,
     subtasksExpanded,
-    setSubtasksExpanded,
+    toggleSubtasks,
     openDetails,
     openActivity,
     isSubtask,
@@ -56,7 +58,14 @@ export function TaskRow({
     handleDueDateChange,
     handleDelete,
     stopPropagation,
-  } = useTaskItemActions({ task, members, subtasks, onUpdateTask });
+  } = useTaskItemActions({
+    task,
+    members,
+    subtasks,
+    onUpdateTask,
+    defaultSubtasksExpanded,
+    onSubtasksExpandedChange,
+  });
 
   return (
     <>
@@ -77,7 +86,7 @@ export function TaskRow({
                 done={subtasksDone}
                 total={subtasksTotal}
                 expanded={subtasksExpanded}
-                onToggle={() => setSubtasksExpanded(v => !v)}
+                onToggle={toggleSubtasks}
               />
             </div>
           )}

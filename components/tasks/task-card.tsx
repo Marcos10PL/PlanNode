@@ -31,6 +31,8 @@ export function TaskCard({
   onSubtaskDragEnd,
   onAddSubtask,
   hiddenStatuses,
+  defaultSubtasksExpanded,
+  onSubtasksExpandedChange,
 }: Props) {
   const {
     t,
@@ -42,7 +44,7 @@ export function TaskCard({
     setDeleteOpen,
     isPending,
     subtasksExpanded,
-    setSubtasksExpanded,
+    toggleSubtasks,
     openDetails,
     openActivity,
     subtasksDone,
@@ -54,7 +56,14 @@ export function TaskCard({
     handleDueDateChange,
     handleDelete,
     stopPropagation,
-  } = useTaskItemActions({ task, members, subtasks, onUpdateTask });
+  } = useTaskItemActions({
+    task,
+    members,
+    subtasks,
+    onUpdateTask,
+    defaultSubtasksExpanded,
+    onSubtasksExpandedChange,
+  });
 
   return (
     <>
@@ -86,7 +95,7 @@ export function TaskCard({
                   done={subtasksDone}
                   total={subtasksTotal}
                   expanded={subtasksExpanded}
-                  onToggle={() => setSubtasksExpanded(v => !v)}
+                  onToggle={toggleSubtasks}
                 />
               </div>
             )}

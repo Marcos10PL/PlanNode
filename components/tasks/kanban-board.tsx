@@ -22,6 +22,7 @@ import { useTranslations } from "next-intl";
 import { useLayoutEffect, useRef } from "react";
 import { AddRowButton } from "./add-row-button";
 import { SortableTaskCard } from "./sortable-task-card";
+import { StatusDropZone } from "./status-drop-zone";
 
 const BOTTOM_SPACING = 48;
 
@@ -34,6 +35,8 @@ type Props = TaskCoreProps & {
   onSubtaskDragEnd: (parentTaskId: string) => (event: DragEndEvent) => void;
   onAddTask: (status: TaskStatus) => void;
   onAddSubtask: (parentTaskId: string) => void;
+  expandedTaskIds: Set<string>;
+  onSubtasksExpandedChange: (taskId: string, expanded: boolean) => void;
 };
 
 export function KanbanBoard({
@@ -49,6 +52,8 @@ export function KanbanBoard({
   onSubtaskDragEnd,
   onAddTask,
   onAddSubtask,
+  expandedTaskIds,
+  onSubtasksExpandedChange,
 }: Props) {
   const t = useTranslations("tasks");
   const tRoot = useTranslations();
@@ -154,7 +159,11 @@ export function KanbanBoard({
                 </span>
               </Button>
 
-              <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
+              <StatusDropZone
+                status={status}
+                disabled={!dragEnabled}
+                className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2"
+              >
                 {tasks.length === 0 && !canEdit ? (
                   <p className="text-sm text-muted-foreground pl-1">
                     {t("no_tasks_for_status")}
@@ -175,6 +184,10 @@ export function KanbanBoard({
                         subtasks={subtasksByParent.get(task.id) ?? []}
                         onSubtaskDragEnd={onSubtaskDragEnd(task.id)}
                         onAddSubtask={() => onAddSubtask(task.id)}
+                        defaultSubtasksExpanded={expandedTaskIds.has(task.id)}
+                        onSubtasksExpandedChange={expanded =>
+                          onSubtasksExpandedChange(task.id, expanded)
+                        }
                       />
                     ))}
                     {canEdit && (
@@ -187,7 +200,7 @@ export function KanbanBoard({
                     )}
                   </>
                 )}
-              </div>
+              </StatusDropZone>
             </div>
           );
         })}

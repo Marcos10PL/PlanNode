@@ -38,7 +38,6 @@ import {
   type DragEndEvent,
   type DragOverEvent,
 } from "@dnd-kit/react";
-import { isSortable } from "@dnd-kit/react/sortable";
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
@@ -48,6 +47,7 @@ import { AddRowButton } from "./add-row-button";
 import { TaskListModal } from "./create-task-list-modal";
 import { KanbanBoard } from "./kanban-board";
 import { SortableTaskRow } from "./sortable-task-row";
+import { StatusDropZone } from "./status-drop-zone";
 import {
   DEFAULT_TASK_FILTERS,
   filterTasks,
@@ -106,6 +106,9 @@ export function TaskListSection({
     defaultView,
   );
 
+  const [expandedTaskIds, setExpandedTaskIds] = useState(
+    () => new Set<string>(),
+  );
   const [tasks, setTasks] = useState<Task[]>(list.tasks);
   const [prevListTasks, setPrevListTasks] = useState(list.tasks);
   const [pendingReorderCount, setPendingReorderCount] = useState(0);
@@ -143,79 +146,67 @@ export function TaskListSection({
   const dragEnabled =
     canEdit && sort === TASK_SORTS.DEFAULT && !hasActiveFilters;
 
-  const handleDragOver = (event: DragOverEvent) => {
-    const { source, target } = event.operation;
-    if (!isSortable(source) || !isSortable(target)) return;
-    if (source.sortable.group !== target.sortable.group) {
-      event.preventDefault();
-    }
+  const [dragGroups, setDragGroups] = useState<Record<
+    TaskStatus,
+    string[]
+  > | null>(null);
+
+  const handleDragStart = () => {
+    setDragGroups(toGroups(sortTasks(topLevelTasks, TASK_SORTS.DEFAULT)));
   };
 
-  const handleDragEnd = (event: DragEndEvent) => {
-    if (event.canceled) return;
+  const handleDragOver = (event: DragOverEvent) => {
 
-    const draggedId = event.operation.source?.id as string | undefined;
-    if (!draggedId) return;
+    event.preventDefault();
+    setDragGroups(groups => (groups ? move(groups, event) : groups));
+  };
 
-    const draggedTask = topLevelTasks.find(task => task.id === draggedId);
-    if (!draggedTask) return;
+  const handleDragEnd = async (event: DragEndEvent) => {
+    setDragGroups(null);
+    if (event.canceled || !dragGroups) return;
 
-    const beforeGroups = toGroups(topLevelTasks);
-    const updatedGroups = move(beforeGroups, event);
-
-    const newStatus = TASK_STATUS_ORDER.find(status =>
-      updatedGroups[status]?.includes(draggedId),
-    );
-    if (!newStatus || newStatus !== draggedTask.status) return;
-
+    const draggedId = event.operation.source?.id;
     const taskById = new Map(topLevelTasks.map(task => [task.id, task]));
-    const newTopLevelOrder = TASK_STATUS_ORDER.flatMap(status =>
-      (updatedGroups[status] ?? []).map(id => taskById.get(id)!),
-    );
 
-    const beforeOrder = TASK_STATUS_ORDER.flatMap(
-      status => beforeGroups[status] ?? [],
-    );
-    const oldPosition = new Map(beforeOrder.map((id, index) => [id, index]));
-
-    const changes = newTopLevelOrder
-      .map((task, position) => ({ id: task.id, position }))
-      .filter(({ id, position }) => oldPosition.get(id) !== position);
+    const changes = TASK_STATUS_ORDER.flatMap(status =>
+      dragGroups[status].map(id => ({ id, status })),
+    )
+      .filter(({ id }) => taskById.has(id))
+      .flatMap(({ id, status }, position) => {
+        const task = taskById.get(id)!;
+        const statusChanged = id === draggedId && task.status !== status;
+        if (!statusChanged && task.position === position) return [];
+        return [{ id, position, ...(statusChanged && { status }) }];
+      });
 
     if (changes.length === 0) return;
 
     const previousTasks = tasks;
+    const changeById = new Map(changes.map(c => [c.id, c]));
 
     setPendingReorderCount(n => n + 1);
-    setTimeout(async () => {
-      const positionById = new Map(changes.map(c => [c.id, c.position]));
-      setTasks(prev =>
-        prev.map(task =>
-          positionById.has(task.id)
-            ? { ...task, position: positionById.get(task.id)! }
-            : task,
-        ),
-      );
+    setTasks(prev =>
+      prev.map(task => ({ ...task, ...changeById.get(task.id) })),
+    );
 
-      try {
-        const result = await reorderTasksAction(list.id, changes);
-        if (result?.error) {
-          setTasks(previousTasks);
-          toast.error(
-            result.error === ERRORS.INSUFFICIENT_ROLE
-              ? tRoot("common.insufficient_role")
-              : tRoot("common.unexpected_error"),
-          );
-          router.refresh();
-        }
-      } catch {
+    try {
+      const result = await reorderTasksAction(list.id, changes);
+      if (result?.error) {
         setTasks(previousTasks);
-        toast.error(tRoot("common.unexpected_error"));
+        toast.error(
+          result.error === ERRORS.INSUFFICIENT_ROLE
+            ? tRoot("common.insufficient_role")
+            : tRoot("common.unexpected_error"),
+        );
         router.refresh();
-      } finally {
-        setPendingReorderCount(n => n - 1);
       }
-    }, 0);
+    } catch {
+      setTasks(previousTasks);
+      toast.error(tRoot("common.unexpected_error"));
+      router.refresh();
+    } finally {
+      setPendingReorderCount(n => n - 1);
+    }
   };
 
   const handleSubtaskDragEnd =
@@ -286,6 +277,15 @@ export function TaskListSection({
     setCollapsedList([...next]);
   };
 
+  const setSubtasksExpanded = (taskId: string, expanded: boolean) => {
+    setExpandedTaskIds(prev => {
+      const next = new Set(prev);
+      if (expanded) next.add(taskId);
+      else next.delete(taskId);
+      return next;
+    });
+  };
+
   const visibleTasks = useMemo(
     () => sortTasks(filterTasks(topLevelTasks, filters), sort),
     [topLevelTasks, filters, sort],
@@ -297,6 +297,19 @@ export function TaskListSection({
     for (const task of visibleTasks) groups[task.status].push(task);
     return groups;
   }, [visibleTasks]);
+
+  const displayedTasksByStatus = (() => {
+    if (!dragGroups) return visibleTasksByStatus;
+    const taskById = new Map(topLevelTasks.map(task => [task.id, task]));
+    const groups = {} as Record<TaskStatus, Task[]>;
+    for (const status of TASK_STATUS_ORDER) {
+      groups[status] = dragGroups[status].flatMap(id => {
+        const task = taskById.get(id);
+        return task ? [{ ...task, status }] : [];
+      });
+    }
+    return groups;
+  })();
 
   const boardWidth =
     TASK_STATUS_ORDER.length * KANBAN_COLUMN_WIDTH +
@@ -367,11 +380,12 @@ export function TaskListSection({
 
           {view === TASK_VIEWS.KANBAN ? (
             <DragDropProvider
+              onDragStart={handleDragStart}
               onDragOver={handleDragOver}
               onDragEnd={handleDragEnd}
             >
               <KanbanBoard
-                tasksByStatus={visibleTasksByStatus}
+                tasksByStatus={displayedTasksByStatus}
                 collapsed={collapsed}
                 onToggleCollapse={toggleGroup}
                 members={members}
@@ -383,16 +397,19 @@ export function TaskListSection({
                 onSubtaskDragEnd={handleSubtaskDragEnd}
                 onAddTask={openCreateTask}
                 onAddSubtask={openCreateSubtask}
+                expandedTaskIds={expandedTaskIds}
+                onSubtasksExpandedChange={setSubtasksExpanded}
               />
             </DragDropProvider>
           ) : (
             <DragDropProvider
+              onDragStart={handleDragStart}
               onDragOver={handleDragOver}
               onDragEnd={handleDragEnd}
             >
               <div className="flex flex-col gap-4">
                 {TASK_STATUS_ORDER.map(status => {
-                  const tasks = visibleTasksByStatus[status];
+                  const tasks = displayedTasksByStatus[status];
                   const isCollapsed = collapsed.has(status);
 
                   return (
@@ -423,7 +440,9 @@ export function TaskListSection({
                       </div>
 
                       {!isCollapsed && (
-                        <div
+                        <StatusDropZone
+                          status={status}
+                          disabled={!dragEnabled}
                           className={cn(
                             "flex flex-col divide-y border-l pl-2 ml-[0.95rem]",
                             getStatusBorderClass(status),
@@ -453,6 +472,12 @@ export function TaskListSection({
                                   onAddSubtask={() =>
                                     openCreateSubtask(task.id)
                                   }
+                                  defaultSubtasksExpanded={expandedTaskIds.has(
+                                    task.id,
+                                  )}
+                                  onSubtasksExpandedChange={expanded =>
+                                    setSubtasksExpanded(task.id, expanded)
+                                  }
                                 />
                               ))}
                               {canEdit && (
@@ -463,7 +488,7 @@ export function TaskListSection({
                               )}
                             </>
                           )}
-                        </div>
+                        </StatusDropZone>
                       )}
                     </div>
                   );
