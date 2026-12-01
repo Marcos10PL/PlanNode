@@ -7,6 +7,8 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:db": "supabase test db",
     "generate-limits": "tsx scripts/generate-limits.ts",
     "check-limits": "tsx scripts/generate-limits.ts --check",
     "migration:diff": "tsx scripts/generate-limits.ts && supabase db diff -f",
@@ -64,6 +66,7 @@
     "tailwindcss": "^4.3.0",
     "tailwindcss-animate": "^1.0.7",
     "tsx": "^4.23.12",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   }
 }

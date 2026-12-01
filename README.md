@@ -266,6 +266,8 @@ pnpm generate-seed
 | `pnpm start`           | Start the production server                                |
 | `pnpm lint`            | Run ESLint                                                 |
 | `pnpm typecheck`       | TypeScript type checking (`tsc --noEmit`)                  |
+| `pnpm test`            | Run the unit tests (Vitest)                                |
+| `pnpm test:db`         | Run the database tests (pgTAP) against the local Supabase  |
 | `pnpm migration:diff`  | Generate a migration from `supabase/schemas/*.sql` (runs `generate-limits` first) |
 | `pnpm migration:push`  | Push pending migrations to the linked Supabase project     |
 | `pnpm generate-types`  | Regenerate `types/supabase.ts` from the local DB           |
@@ -273,7 +275,9 @@ pnpm generate-seed
 | `pnpm generate-limits` | Regenerate `supabase/schemas/limits.sql` (CHECK constraints) from `const/index.ts` |
 | `pnpm check-limits`    | Fail if `limits.sql` is out of date                        |
 
-There is no test runner configured in this repo (no Jest/Vitest/Playwright).
+Unit tests live next to the code they cover (`utils/*.test.ts`, `schema/*.test.ts`) and need neither the database nor the dev server.
+
+Database tests (pgTAP, `supabase/tests/database/*.test.sql`) run against the local Supabase (`supabase start`) as real users, by switching to the `authenticated` role with a JWT claim. They cover RLS and privileges, the row limits, `app_config` and the activity log. Every file runs in a transaction that is rolled back, so the local data is left untouched. The first run pulls the `pg_prove` image, so it needs internet.
 
 ### Adding a new shadcn/ui component
 
@@ -428,7 +432,7 @@ All UI strings live in `messages/en.json` and `messages/pl.json`. The active loc
 
 ## Known Limitations
 
-- **No automated tests.** No Jest/Vitest/Playwright configured — correctness is verified manually plus RLS as a second, database-level line of defense. A conscious scope trade-off, not an oversight.
+- **Server actions and components have no automated tests**; they are verified manually. A conscious scope trade-off, not an oversight.
 - **No due-date reminders.** Tasks have due dates and overdue/upcoming ones surface on the "My Tasks" dashboard, but nothing proactively notifies you before a deadline passes — that would need a scheduled job (e.g. `pg_cron` or an external scheduler) and hasn't been built.
 - **Realtime is refresh-based, not patch-based.** Any change to a watched table triggers a full server refetch of the current page's data rather than merging just the changed row into client state. Simple and correctness-by-construction, but not the most bandwidth-efficient approach at a larger scale than this app targets.
 - **Row limits are soft.** The trigger counts rows before inserting, so several simultaneous inserts into the same workspace or project can overshoot a limit by a few rows. A hard cap would need row locking on every insert, which isn't worth it for limits meant to stop runaway growth, not to enforce exact quotas.
